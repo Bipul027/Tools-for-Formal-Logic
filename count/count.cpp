@@ -1,15 +1,11 @@
 #include "count.h"
 
-static int conflicts = 0;
-static int decisions = 0;
+static uint64_t conflicts = 0;
+static uint64_t decisions = 0;
 static cpp_int satAssignments = 0;
 static int freeVariables = 0;
-static std::vector<int8_t> phase;
 
-using namespace CDCLnamespace;
-// The list of clauses each literal is present in.
-// using Occurrences = std::vector<std::vector<int>>;
-
+using namespace Countnamespace;
 enum Assignment
 {
     UNASSIGNED = -1,
@@ -27,6 +23,7 @@ static inline void Assign(int lit, Dstack &dstack, int8_t *val)
 bool InitializeWatches(Clauses &clauses, Dstack &dstack, Watches &watches, int8_t *val)
 {
     size_t numClauses = 0;
+    conflicts++;
     for (size_t i = 0; i < clauses.size(); i++)
     {
         // Assumes the literals in c are sorted
@@ -60,6 +57,7 @@ bool InitializeWatches(Clauses &clauses, Dstack &dstack, Watches &watches, int8_
         numClauses++;
     }
     clauses.resize(numClauses);
+    decisions--;
     return true;
 }
 
@@ -132,12 +130,13 @@ static int UnitPropagate(Clauses &clauses, Dstack &dstack, Watches &watches, siz
     return -1;
 }
 
-static int Decide(const int8_t *val, const Clause &clause)
+static int Decide(const int8_t *val, const Clause &clause, Watches &watches)
 {
+    int cur = 0;
     for (const int &lit : clause)
-        if (val[lit] == UNASSIGNED)
-            return lit >> 1;
-    return 0;
+        if (val[lit] == UNASSIGNED && watches[lit].size() + watches[lit ^ 1].size())
+            cur = (watches[lit].size() > watches[lit ^ 1].size()) ? lit : lit ^ 1;
+    return cur;
 }
 
 Result CountClauses(Clauses &clauses, int propNums)
@@ -148,28 +147,31 @@ Result CountClauses(Clauses &clauses, int propNums)
     freeVariables = propNums;
     Model model(propNums + 1, UNASSIGNED);
     Dstack dstack;
+    dstack.reserve(propNums + 1);
     Dstacklevel dstacklevel;
+    dstacklevel.reserve(propNums + 1);
+
     size_t unsat_head = 0;
     std::vector<size_t> head_stack;
     head_stack.reserve(propNums + 1);
     Watches watches(2 * (propNums + 1));
     size_t head = 0;
     int dlevel = 0;
-    phase.assign(propNums + 1, TRUE);
     std::vector<int8_t> values(2 * (propNums + 1), UNASSIGNED);
     int8_t *const val = values.data();
+    std::vector<uint8_t> flipped(propNums + 1, 0);
 
     if (!InitializeWatches(clauses, dstack, watches, val))
-        return {false, model, conflicts, decisions, 0};
+        return {false, conflicts, decisions, 0};
     // go back to the last unflipped decision level, flip it update dstacklevel, dstack, dlevel
-    int numClauses = clauses.size();
+    size_t numClauses = clauses.size();
     auto backtrack = [&]() -> bool
     {
         while (dlevel > 0)
         {
             size_t start = dstacklevel[dlevel - 1];
             int lit = dstack[start];
-            if (lit & 1)
+            if (flipped[lit >> 1])
             {
                 while (dstack.size() > start)
                 {
@@ -178,6 +180,7 @@ Result CountClauses(Clauses &clauses, int propNums)
                     val[l ^ 1] = UNASSIGNED;
                     dstack.pop_back();
                 }
+                flipped[lit >> 1] = 0;
                 dstacklevel.pop_back();
                 head_stack.pop_back();
                 dlevel--;
@@ -192,7 +195,8 @@ Result CountClauses(Clauses &clauses, int propNums)
             }
             unsat_head = head_stack.back();
             head = start;
-            Assign(lit | 1, dstack, val);
+            flipped[lit >> 1] = 1;
+            Assign(lit ^ 1, dstack, val);
             return true;
         }
         return false;
@@ -203,6 +207,7 @@ Result CountClauses(Clauses &clauses, int propNums)
         int conflict = UnitPropagate(clauses, dstack, watches, head, val);
         if (conflict != -1)
         {
+            conflicts++;
             if (!backtrack())
                 break;
             continue;
@@ -223,11 +228,11 @@ Result CountClauses(Clauses &clauses, int propNums)
                 break;
         }
 
-        int decisionId = 0;
+        int decisionLit = 0;
         if (unsat_head != clauses.size())
-            decisionId = Decide(val, clauses[unsat_head]);
+            decisionLit = Decide(val, clauses[unsat_head], watches);
 
-        if (decisionId == 0)
+        if (decisionLit == 0)
         {
             freeVariables = propNums - static_cast<int>(dstack.size());
             satAssignments += cpp_int(1) << freeVariables;
@@ -236,12 +241,14 @@ Result CountClauses(Clauses &clauses, int propNums)
             continue;
         }
         // Assign true to the variable
+        decisions++;
         dlevel++;
         dstacklevel.push_back(dstack.size());
         head_stack.push_back(unsat_head);
-        Assign(2 * decisionId, dstack, val);
+        flipped[decisionLit >> 1] = 0;
+        Assign(decisionLit, dstack, val);
     }
-    return {satAssignments > 0, model, conflicts, decisions, satAssignments};
+    return {satAssignments > 0, conflicts, decisions, satAssignments};
 }
 
 Result Count(const Formula &formula)

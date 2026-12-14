@@ -99,7 +99,7 @@ if [ "$NOBUILD" != "1" ]; then
     INLINE_FLAGS="-fno-inline-small-functions -fno-inline-functions -fno-inline-functions-called-once -fno-partial-inlining"
   fi
   PROFILE_FLAGS="-Wall -Wextra -std=c++17 -I./wff -I./evaluator \
--O2 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls $INLINE_FLAGS -DPROFILE_MODE"
+-O3 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls $INLINE_FLAGS -DPROFILE_MODE"
   echo ">> Building with: $PROFILE_FLAGS"
   make clean
   make -j"$(nproc)" CXXFLAGS="$PROFILE_FLAGS"
