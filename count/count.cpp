@@ -73,28 +73,6 @@ bool ModelCounter::preProcessing()
     return true;
 }
 
-int ModelCounter::decide() const
-{
-    if (unsat_head >= clauses.size())
-        return 0;
-
-    int bestLit = 0;
-    size_t bestScore = 0;
-    for (const int lit : clauses[unsat_head])
-    {
-        if (val[lit] == UNASSIGNED)
-        {
-            const size_t score = watches[lit ^ 1].size() + 1;
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestLit = lit;
-            }
-        }
-    }
-    return bestLit;
-}
-
 int ModelCounter::unitPropagate()
 {
     while (prop_head < dstack.size())
@@ -156,51 +134,6 @@ int ModelCounter::unitPropagate()
     return -1;
 }
 
-void ModelCounter::advanceUnsatHead()
-{
-    while (unsat_head < clauses.size())
-    {
-        bool satisfied = false;
-        for (const int lit : clauses[unsat_head])
-        {
-            if (val[lit] == TRUE)
-            {
-                satisfied = true;
-                break;
-            }
-        }
-        if (!satisfied)
-            break;
-        unsat_head++;
-    }
-}
-
-bool ModelCounter::backtrack()
-{
-    while (dlevel > 0)
-    {
-        const size_t start = dstacklevel[dlevel - 1];
-        const int lit = dstack[start];
-        unwindTo(start);
-
-        if (flipped[lit >> 1])
-        {
-            flipped[lit >> 1] = 0;
-            dstacklevel.pop_back();
-            head_stack.pop_back();
-            dlevel--;
-            continue;
-        }
-
-        unsat_head = head_stack.back();
-        prop_head = start;
-        flipped[lit >> 1] = 1;
-        assign(lit ^ 1);
-        return true;
-    }
-    return false;
-}
-
 cpp_int ModelCounter::splitComponent(const Component &comp)
 {
     if (lastCall >= INT32_MAX - 2)
@@ -214,13 +147,17 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
 
     for (const int &cid : comp.clause_indices)
     {
-        bool sat = false;
-        for (const int &lit : clauses[cid])
+        const Clause &c = clauses[cid];
+        bool sat = (val[c[0]] == TRUE || val[c[1]] == TRUE);
+        if (!sat && val[c[0]] == UNASSIGNED && val[c[1]] == UNASSIGNED)
         {
-            if (val[lit] == TRUE)
+            for (size_t k = 2; k < c.size(); k++)
             {
-                sat = true;
-                break;
+                if (val[c[k]] == TRUE)
+                {
+                    sat = true;
+                    break;
+                }
             }
         }
         if (!sat)
@@ -230,7 +167,7 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
         }
     }
     std::vector<Component> children;
-    std::vector<int> bfsqueue;
+    static thread_local std::vector<int> bfsqueue;
     bfsqueue.reserve(comp.prop.size());
     int freeVars = 0;
 
@@ -294,6 +231,9 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
         }
     }
 
+    if (children.empty())
+        return cpp_int(1) << freeVars;
+
     for (const int &var : comp.prop)
         if (varLastVisit[var] == visitStamp && varComponent[var] >= 0)
             children[varComponent[var]].prop.push_back(var);
@@ -302,14 +242,19 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
         if (clauseLastVisit[cid] == visitStamp && clauseComponent[cid] >= 0)
             children[clauseComponent[cid]].clause_indices.push_back(cid);
 
-    cpp_int result = cpp_int(1) << freeVars;
-    for (const Component &child : children)
+    cpp_int result = 1;
+    for (size_t i = 0; i < children.size(); i++)
     {
-        const cpp_int r = countComponent(child);
+        const cpp_int r = countComponent(children[i]);
         if (r == 0)
             return 0;
-        result *= r;
+        if (i == 0)
+            result = r;
+        else
+            result *= r;
     }
+    if (freeVars > 0)
+        result <<= freeVars;
     return result;
 }
 

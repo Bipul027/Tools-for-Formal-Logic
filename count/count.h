@@ -54,8 +54,6 @@ struct ModelCounter
     std::vector<int8_t> val;
     Dstack dstack;
     Dstacklevel dstacklevel;
-    std::vector<size_t> head_stack;
-    std::vector<uint8_t> flipped;
 
     std::vector<std::vector<int>> occurences;
     // the lastcall number at which a variable is visited
@@ -82,14 +80,12 @@ struct ModelCounter
           propNums(num_vars),
           watches(2 * (num_vars + 1)),
           val(2 * (num_vars + 1), UNASSIGNED),
-          flipped(num_vars + 1, 0),
           varLastVisit(num_vars + 1, 0),
           varComponent(num_vars + 1, 0),
           score(num_vars + 1, 0)
     {
         dstack.reserve(num_vars + 1);
         dstacklevel.reserve(num_vars + 1);
-        head_stack.reserve(num_vars + 1);
         occurences.resize(num_vars + 1);
     }
     inline void assign(int lit);
@@ -106,3 +102,4 @@ struct ModelCounter
 
 Result Count(const Formula &formula);
 Result CountCNF(const CNF &F);
+Result CountClauses(Clauses &clauses, int propNums);
