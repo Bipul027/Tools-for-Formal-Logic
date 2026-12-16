@@ -44,8 +44,17 @@ def parse_dimacs_header(data: bytes) -> tuple[int, int]:
     return 0, 0
 
 
-def parse_my_output(stdout: str) -> dict[str, str]:
-    res = {"status": "ERROR", "count": "", "conflicts": "", "decisions": "", "time_s": ""}
+def parse_my_output(stdout: str, stderr: str = "") -> dict[str, str]:
+    combined = f"{stdout}\n{stderr}"
+    res = {
+        "status": "ERROR",
+        "count": "",
+        "conflicts": "",
+        "decisions": "",
+        "cache_hits": "",
+        "cache_misses": "",
+        "time_s": "",
+    }
     if "SATISFIABLE" in stdout:
         res["status"] = "SAT"
     elif "UNSAT" in stdout:
@@ -55,9 +64,11 @@ def parse_my_output(stdout: str) -> dict[str, str]:
         ("count", r"SAT assignments:\s*(\d+)"),
         ("conflicts", r"Conflicts:\s*(\d+)"),
         ("decisions", r"Decisions:\s*(\d+)"),
+        ("cache_hits", r"Cache hits:\s*(\d+)"),
+        ("cache_misses", r"Cache misses:\s*(\d+)"),
         ("time_s", r"Model Counting Time:\s*([0-9.eE+-]+)"),
     ):
-        m = re.search(pat, stdout)
+        m = re.search(pat, combined, re.IGNORECASE)
         if m:
             res[key] = m.group(1)
     return res
@@ -91,14 +102,32 @@ def run_mine(binary: str, cnf_bytes: bytes, timeout: float) -> dict[str, str]:
         proc = subprocess.run([binary], input=cnf_bytes, capture_output=True, timeout=timeout)
         wall = time.perf_counter() - t0
     except subprocess.TimeoutExpired:
-        return {"status": "TIMEOUT", "count": "", "conflicts": "", "decisions": "", "time_s": f"{timeout:.4f}", "stderr": ""}
+        return {
+            "status": "TIMEOUT",
+            "count": "",
+            "conflicts": "",
+            "decisions": "",
+            "cache_hits": "",
+            "cache_misses": "",
+            "time_s": f"{timeout:.4f}",
+            "stderr": "",
+        }
 
     out = proc.stdout.decode("utf-8", errors="replace")
     err = proc.stderr.decode("utf-8", errors="replace").strip()
     if proc.returncode != 0:
-        return {"status": f"CRASH({proc.returncode})", "count": "", "conflicts": "", "decisions": "", "time_s": f"{wall:.4f}", "stderr": err}
+        return {
+            "status": f"CRASH({proc.returncode})",
+            "count": "",
+            "conflicts": "",
+            "decisions": "",
+            "cache_hits": "",
+            "cache_misses": "",
+            "time_s": f"{wall:.4f}",
+            "stderr": err,
+        }
 
-    parsed = parse_my_output(out)
+    parsed = parse_my_output(out, err)
     if not parsed["time_s"]:
         parsed["time_s"] = f"{wall:.6f}"
     parsed["stderr"] = err
@@ -206,7 +235,18 @@ def main() -> None:
     print("-" * 72)
 
     mine = run_mine(args.bin, cnf_bytes, args.timeout)
-    print(f"[MINE] status={mine['status']} | time={mine['time_s']}s | decisions={mine['decisions'] or '-'} | conflicts={mine['conflicts'] or '-'}")
+    cache_str = "-"
+    if mine["cache_hits"] or mine["cache_misses"]:
+        hits = int(mine["cache_hits"] or 0)
+        misses = int(mine["cache_misses"] or 0)
+        total = hits + misses
+        hit_pct = f" ({100.0 * hits / total:.1f}%)" if total > 0 else ""
+        cache_str = f"hits={hits}, misses={misses}{hit_pct}"
+
+    print(
+        f"[MINE] status={mine['status']} | time={mine['time_s']}s | "
+        f"decisions={mine['decisions'] or '-'} | conflicts={mine['conflicts'] or '-'} | cache={cache_str}"
+    )
     print(f"       count={fmt_num(mine['count'])}")
     if mine["stderr"]:
         print(f"       stderr: {mine['stderr']}")

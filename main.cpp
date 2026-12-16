@@ -1,5 +1,5 @@
 #include "cnf/cnf.h"
-#include "count/count.h"
+#include "count/cache.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -105,5 +105,7 @@ int main()
     std::cout << "Conflicts: " << NumSat.conflicts << "\n";
     std::cout << "Decisions: " << NumSat.decisions << "\n";
     std::cout << "Model Counting Time: " << elapsed_counting << " seconds\n";
+    std::cout << "Cache Hits: " << cache_hits << "\n";
+    std::cout << "Cache Misses: " << cache_misses << "\n";
     return 0;
 }

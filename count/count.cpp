@@ -1,4 +1,4 @@
-#include "count.h"
+#include "cache.h"
 #include <queue>
 #include <numeric>
 
@@ -245,7 +245,37 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
     cpp_int result = 1;
     for (size_t i = 0; i < children.size(); i++)
     {
-        const cpp_int r = countComponent(children[i]);
+        cpp_int r;
+        const Component &child = children[i];
+        if (child.prop.size() >= 4 && child.clause_indices.size() >= 2)
+        {
+            const auto [h1, h2] = hashComponent(child);
+            const size_t bucket = (h1 & CACHE_MASK) << 1;
+
+            if (compCache[bucket].cacheKey == curKey && compCache[bucket].h1 == h1 && compCache[bucket].h2 == h2)
+            {
+                r = compCache[bucket].count;
+                cache_hits++;
+            }
+            else if (compCache[bucket + 1].cacheKey == curKey && compCache[bucket + 1].h1 == h1 && compCache[bucket + 1].h2 == h2)
+            {
+                std::swap(compCache[bucket], compCache[bucket + 1]);
+                r = compCache[bucket].count;
+                cache_hits++;
+            }
+            else
+            {
+                r = countComponent(child);
+                compCache[bucket + 1] = std::move(compCache[bucket]);
+                compCache[bucket] = {h1, h2, r, curKey};
+                cache_misses++;
+            }
+        }
+        else
+        {
+            r = countComponent(child);
+        }
+
         if (r == 0)
             return 0;
         if (i == 0)
@@ -263,7 +293,8 @@ cpp_int ModelCounter::countComponent(const Component &comp)
     cpp_int result = 0;
     for (const int &clause_index : comp.clause_indices)
         for (const int &lit : clauses[clause_index])
-            score[lit >> 1]++;
+            if (val[lit] == UNASSIGNED)
+                score[lit >> 1]++;
     int bestvar = 0;
     int bestScore = -1;
     for (const int &var : comp.prop)
@@ -302,6 +333,13 @@ cpp_int ModelCounter::countComponent(const Component &comp)
 
 Result ModelCounter::solve()
 {
+    if (++curKey == 0)
+    {
+        for (auto &entry : compCache)
+            entry.cacheKey = 0;
+        curKey = 1;
+    }
+
     if (!preProcessing())
     {
         conflicts++;

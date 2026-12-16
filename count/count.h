@@ -44,6 +44,8 @@ struct Result
     uint64_t decisions;
     cpp_int satAssignments;
 };
+
+
 using namespace Countnamespace;
 struct ModelCounter
 {
