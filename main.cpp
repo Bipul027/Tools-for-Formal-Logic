@@ -107,5 +107,9 @@ int main()
     std::cout << "Model Counting Time: " << elapsed_counting << " seconds\n";
     std::cout << "Cache Hits: " << cache_hits << "\n";
     std::cout << "Cache Misses: " << cache_misses << "\n";
+#ifdef DEBUG
+    std::cout << "Compulsory misses: " << compulsory_misses << "\n";
+    std::cout << "Eviction misses: " << eviction_misses << "\n";
+#endif
     return 0;
 }

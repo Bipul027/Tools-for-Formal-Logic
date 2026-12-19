@@ -68,6 +68,7 @@ Testing/
 .cache/
 
 program
+program_debug
 benchmark
 diff.txt
 
@@ -80,3 +81,5 @@ sat.txt
 new.txt
 benchmarks
 mc2024*
+find_mc.py
+small_headers.csv

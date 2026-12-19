@@ -1,20 +1,32 @@
+CXX      := g++
+CXXFLAGS := -Wall -O3 -Wextra -g -std=c++23 -I./wff -I./evaluator -MMD -MP
 
-CXX = g++
-CXXFLAGS = -Wall -O3 -Wextra -g -std=c++23 -I./wff -I./evaluator
+SRCS       := main.cpp wff/validator.cpp evaluator/evaluator.cpp wff/tree_to_str.cpp \
+              cnf/converting_functions.cpp cnf/cnf.cpp validity/validity.cpp \
+              tseiten/tseitin.cpp dpll/dpll.cpp cdcl/cdcl.cpp count/count.cpp
+OBJS       := $(SRCS:.cpp=.o)
+DEBUG_OBJS := $(SRCS:.cpp=.debug.o)
+DEPS       := $(OBJS:.o=.d) $(DEBUG_OBJS:.o=.d)
 
-TARGET = program
+.PHONY: all debug clean
 
-SRCS = main.cpp wff/validator.cpp evaluator/evaluator.cpp wff/tree_to_str.cpp cnf/converting_functions.cpp cnf/cnf.cpp validity/validity.cpp tseiten/tseitin.cpp dpll/dpll.cpp cdcl/cdcl.cpp count/count.cpp
+all: program
 
-OBJS = $(SRCS:.cpp=.o)
+debug: program_debug
 
-all: $(TARGET)
-
-$(TARGET): $(OBJS)
+program: $(OBJS)
 	$(CXX) $(CXXFLAGS) -o $@ $^
+
+program_debug: $(DEBUG_OBJS)
+	$(CXX) $(CXXFLAGS) -DDEBUG -o $@ $^
 
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+%.debug.o: %.cpp
+	$(CXX) $(CXXFLAGS) -DDEBUG -c $< -o $@
+
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -f program program_debug $(OBJS) $(DEBUG_OBJS) $(DEPS)
+
+-include $(DEPS)

@@ -53,6 +53,8 @@ def parse_my_output(stdout: str, stderr: str = "") -> dict[str, str]:
         "decisions": "",
         "cache_hits": "",
         "cache_misses": "",
+        "compulsory_misses": "",
+        "eviction_misses": "",
         "time_s": "",
     }
     if "SATISFIABLE" in stdout:
@@ -66,13 +68,14 @@ def parse_my_output(stdout: str, stderr: str = "") -> dict[str, str]:
         ("decisions", r"Decisions:\s*(\d+)"),
         ("cache_hits", r"Cache hits:\s*(\d+)"),
         ("cache_misses", r"Cache misses:\s*(\d+)"),
+        ("compulsory_misses", r"Compulsory misses:\s*(\d+)"),
+        ("eviction_misses", r"Eviction misses:\s*(\d+)"),
         ("time_s", r"Model Counting Time:\s*([0-9.eE+-]+)"),
     ):
         m = re.search(pat, combined, re.IGNORECASE)
         if m:
             res[key] = m.group(1)
     return res
-
 
 def parse_ref_output(stdout: str) -> tuple[str, str]:
     status = "UNKNOWN"
@@ -242,7 +245,11 @@ def main() -> None:
         total = hits + misses
         hit_pct = f" ({100.0 * hits / total:.1f}%)" if total > 0 else ""
         cache_str = f"hits={hits}, misses={misses}{hit_pct}"
-
+        if mine["compulsory_misses"] or mine["eviction_misses"]:
+            comp_m = int(mine["compulsory_misses"] or 0)
+            evict_m = int(mine["eviction_misses"] or 0)
+            evict_pct = f" ({100.0 * evict_m / misses:.1f}% of misses)" if misses > 0 else ""
+            cache_str += f" [compulsory={comp_m}, evicted={evict_m}{evict_pct}]"
     print(
         f"[MINE] status={mine['status']} | time={mine['time_s']}s | "
         f"decisions={mine['decisions'] or '-'} | conflicts={mine['conflicts'] or '-'} | cache={cache_str}"

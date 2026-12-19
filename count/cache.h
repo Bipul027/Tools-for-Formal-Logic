@@ -9,6 +9,30 @@ struct CacheEntry
     uint32_t cacheKey = 0;
 };
 
+#ifdef DEBUG
+#include <unordered_set>
+
+inline uint32_t compulsory_misses = 0;
+inline uint32_t eviction_misses = 0;
+
+struct Hash128
+{
+    uint64_t h1;
+    uint64_t h2;
+    bool operator==(const Hash128 &other) const = default;
+};
+
+struct Hasher128
+{
+    size_t operator()(const Hash128 &h) const noexcept
+    {
+        return static_cast<size_t>(h.h1 ^ h.h2);
+    }
+};
+
+inline std::unordered_set<Hash128, Hasher128> seenComponents;
+#endif
+
 inline constexpr size_t CACHE_BLOCKS = 1ULL << 19;
 inline constexpr size_t CACHE_MASK = CACHE_BLOCKS - 1;
 inline std::vector<CacheEntry> compCache(CACHE_BLOCKS * 2);

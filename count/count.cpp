@@ -242,12 +242,19 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
         if (clauseLastVisit[cid] == visitStamp && clauseComponent[cid] >= 0)
             children[clauseComponent[cid]].clause_indices.push_back(cid);
 
+    if (children.size() > 1)
+    {
+        std::sort(children.begin(), children.end(),
+                  [](const Component &a, const Component &b)
+                  { return a.prop.size() < b.prop.size(); });
+    }
+
     cpp_int result = 1;
     for (size_t i = 0; i < children.size(); i++)
     {
         cpp_int r;
         const Component &child = children[i];
-        if (child.prop.size() >= 4 && child.clause_indices.size() >= 2)
+        if (child.prop.size() >= 3 && child.clause_indices.size() >= 2)
         {
             const auto [h1, h2] = hashComponent(child);
             const size_t bucket = (h1 & CACHE_MASK) << 1;
@@ -269,6 +276,13 @@ cpp_int ModelCounter::splitComponent(const Component &comp)
                 compCache[bucket + 1] = std::move(compCache[bucket]);
                 compCache[bucket] = {h1, h2, r, curKey};
                 cache_misses++;
+
+#ifdef DEBUG
+                if (seenComponents.insert({h1, h2}).second)
+                    compulsory_misses++;
+                else
+                    eviction_misses++;
+#endif
             }
         }
         else
@@ -333,6 +347,13 @@ cpp_int ModelCounter::countComponent(const Component &comp)
 
 Result ModelCounter::solve()
 {
+    cache_hits = 0;
+    cache_misses = 0;
+#ifdef DEBUG
+    compulsory_misses = 0;
+    eviction_misses = 0;
+    seenComponents.clear();
+#endif
     if (++curKey == 0)
     {
         for (auto &entry : compCache)
